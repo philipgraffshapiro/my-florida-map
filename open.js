@@ -1,4 +1,29 @@
 'use strict';
+async function readGuideFile(file,key,context) {
+  if(!/^[0-9a-f]{24}\.bin$/.test(file))throw Error();
+  const response=await fetch(file,{credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!response.ok)throw Error();
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  const plain=await crypto.subtle.decrypt({
+    name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(context)
+  },key,bytes.subarray(12));
+  const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).blob();
+}
+
+async function readDocument(key) {
+  const {file,update}=document.body.dataset;
+  const base=await readGuideFile(file,key,'guide-v1');
+  const type='text/html;charset=utf-8';
+  if(!update)return base.slice(0,base.size,type);
+  // The authenticated header counts the unchanged bytes at each end of the guide.
+  const change=await readGuideFile(update,key,'guide-update-v1:'+file);
+  const header=new DataView(await change.slice(0,8).arrayBuffer());
+  const left=header.getUint32(0),right=header.getUint32(4);
+  if(left+right>base.size)throw Error();
+  return new Blob([base.slice(0,left),change.slice(8),base.slice(base.size-right)],{type});
+}
+
 async function openGuide() {
   const status=document.querySelector('p');
   const token=new URLSearchParams(location.hash.slice(1)).get('open');
@@ -7,16 +32,7 @@ async function openGuide() {
   try {
     const raw=Uint8Array.from(atob(token.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
     const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
-    const file=document.body.dataset.file;
-    if(!/^[0-9a-f]{24}\.bin$/.test(file))throw Error();
-    const response=await fetch(file,{credentials:'omit',referrerPolicy:'no-referrer'});
-    if(!response.ok)throw Error();
-    const bytes=new Uint8Array(await response.arrayBuffer());
-    const plain=await crypto.subtle.decrypt({
-      name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode('guide-v1')
-    },key,bytes.subarray(12));
-    const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const doc=await new Response(stream,{headers:{'Content-Type':'text/html;charset=utf-8'}}).blob();
+    const doc=await readDocument(key);
     const frame=document.createElement('iframe');
     frame.title='Florida Field Guide';
     frame.allow="geolocation 'self'";
