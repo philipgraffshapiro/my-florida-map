@@ -42,7 +42,13 @@ async function openGuide() {
       URL.revokeObjectURL(url);
       status.remove();
     },{once:true});
-    frame.src=url;
+    // The inner guide understands map positions. Pass only fixed public
+    // views, never the private opening token or arbitrary fragment text.
+    const view=new URLSearchParams(location.hash.slice(1)).get('view');
+    let position='';
+    if(view==='everglades')position='#lat=25.52&lng=-81.08&z=9&region=South+Florida&types=paddle&q=Everglades+National+Park';
+    if(view==='south')position='#lat=26.2&lng=-80.93&z=8&region=South+Florida&types=beach,paddle&board=round';
+    frame.src=url+position;
     document.body.append(frame);
   }catch(error){
     status.textContent=error.name==='OperationError'?'Use your complete private link.':'Could not load your map. Check your connection and reload.';
