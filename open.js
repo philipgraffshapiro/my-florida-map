@@ -48,6 +48,7 @@ async function openGuide() {
     let position='';
     if(view==='everglades')position='#lat=25.52&lng=-81.08&z=9&region=South+Florida&types=paddle&q=Everglades+National+Park';
     if(view==='south')position='#lat=26.2&lng=-80.93&z=8&region=South+Florida&types=beach,paddle&board=round';
+    if(view==='matheson')position='#lat=25.6788&lng=-80.2601&z=16&region=South+Florida&types=paddle&q=Matheson+Hammock&place=matheson-hammock-paddle';
     frame.src=url+position;
     document.body.append(frame);
   }catch(error){
