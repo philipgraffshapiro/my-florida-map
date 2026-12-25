@@ -16,12 +16,20 @@ async function readDocument(key) {
   const base=await readGuideFile(file,key,'guide-v1');
   const type='text/html;charset=utf-8';
   if(!update)return base.slice(0,base.size,type);
-  // The authenticated header counts the unchanged bytes at each end of the guide.
-  const change=await readGuideFile(update,key,'guide-update-v1:'+file);
-  const header=new DataView(await change.slice(0,8).arrayBuffer());
-  const left=header.getUint32(0),right=header.getUint32(4);
-  if(left+right>base.size)throw Error();
-  return new Blob([base.slice(0,left),change.slice(8),base.slice(base.size-right)],{type});
+  // The authenticated table lists, piece by piece: how much new text comes first, and
+  // which unchanged part of the saved map follows it.
+  const change=await readGuideFile(update,key,'guide-update-v2:'+file);
+  const count=new DataView(await change.slice(0,4).arrayBuffer()).getUint32(0),head=4+count*12;
+  const table=new DataView(await change.slice(4,head).arrayBuffer()),parts=[];
+  let at=head;
+  for(let row=0;row<count*12;row+=12){
+    const added=table.getUint32(row),from=table.getUint32(row+4),length=table.getUint32(row+8);
+    if(at+added>change.size||from+length>base.size)throw Error();
+    parts.push(change.slice(at,at+added),base.slice(from,from+length));
+    at+=added;
+  }
+  if(at!==change.size)throw Error();
+  return new Blob(parts,{type});
 }
 
 async function openGuide() {
